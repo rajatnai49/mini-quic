@@ -41,7 +41,7 @@ func client_handshake(l link.Link) error {
 		}
 
 		if current_state == StateSynEstablished {
-			if err := l.Send(&proto.Packet{Flags: proto.FlagACK, Seq: client_isn + 1, Ack: uint32(recv_server_isn) + 1}); err != nil {
+			if err := l.Send(&proto.Packet{Flags: proto.FlagACK, Seq: client_isn + 1, Ack: recv_server_isn + 1}); err != nil {
 				return err
 			}
 			return nil

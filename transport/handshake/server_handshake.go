@@ -63,6 +63,8 @@ func server_handshake(l link.Link) error {
 						current_state = StateSynEstablished
 						break
 					}
+				} else {
+					// anything else is ignored on purpose
 				}
 			}
 
