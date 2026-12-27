@@ -1,16 +1,18 @@
-package transport
+package handshake
 
 import (
 	"math/rand/v2"
-	"miniquic/helpers"
-	"miniquic/link"
-	"miniquic/proto"
 	"time"
+
+	"github.com/rajatnai49/mini-quic/helpers"
+	"github.com/rajatnai49/mini-quic/link"
+	"github.com/rajatnai49/mini-quic/proto"
 )
 
-func server_handshake(l link.Link) error {
+func ServerHandshake(l link.Link) HandshakeResponse {
 	current_state := StateListen
 	var recv_client_isn uint32
+	var server_isn uint32
 
 	for {
 		p, addr, err := l.Recv(30 * time.Second)
@@ -19,18 +21,18 @@ func server_handshake(l link.Link) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return HandshakeResponse{Err: err}
 		}
 
 		if p.Flags == proto.FlagSYN {
 			if err := l.SetPeer(addr); err != nil {
-				return err
+				return HandshakeResponse{Err: err}
 			}
 
-			server_isn := rand.Uint32N(10000)
+			server_isn = rand.Uint32N(10000)
 			recv_client_isn = p.Seq
 			if err := l.Send(&proto.Packet{Flags: proto.FlagSYN | proto.FlagACK, Seq: server_isn, Ack: recv_client_isn + 1}); err != nil {
-				return err
+				return HandshakeResponse{Err: err}
 			}
 			current_state = StateSynReceived
 
@@ -47,7 +49,7 @@ func server_handshake(l link.Link) error {
 					break
 				}
 				if err != nil {
-					return err
+					return HandshakeResponse{Err: err}
 				}
 				if !helpers.AddrEqual(addr, ack_addr) {
 					continue
@@ -55,7 +57,7 @@ func server_handshake(l link.Link) error {
 
 				if p.Flags == proto.FlagSYN && p.Seq == recv_client_isn {
 					if err := l.Send(&proto.Packet{Flags: proto.FlagSYN | proto.FlagACK, Seq: server_isn, Ack: recv_client_isn + 1}); err != nil {
-						return err
+						return HandshakeResponse{Err: err}
 					}
 					continue
 				} else if p.Flags == proto.FlagACK {
@@ -74,5 +76,10 @@ func server_handshake(l link.Link) error {
 			current_state = StateListen
 		}
 	}
-	return nil
+	return HandshakeResponse{
+		Result: HandshakeResult{
+			LocalSeq: server_isn + 1,
+			PeerSeq: recv_client_isn + 1,
+		},
+	}
 }

@@ -1,6 +1,16 @@
-package transport
+package handshake
 
 import "time"
+
+type HandshakeResponse struct {
+	Result HandshakeResult
+	Err    error
+}
+
+type HandshakeResult struct {
+	LocalSeq uint32
+	PeerSeq  uint32
+}
 
 type State uint8
 

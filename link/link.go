@@ -2,9 +2,10 @@ package link
 
 import (
 	"errors"
-	"miniquic/proto"
 	"net"
 	"time"
+
+	"github.com/rajatnai49/mini-quic/proto"
 )
 
 var (

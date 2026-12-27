@@ -5,8 +5,9 @@ import (
 	"io"
 	"time"
 
-	"miniquic/link"
-	"miniquic/proto"
+	"github.com/rajatnai49/mini-quic/link"
+	"github.com/rajatnai49/mini-quic/proto"
+	"github.com/rajatnai49/mini-quic/transport/handshake"
 )
 
 const (
@@ -16,43 +17,14 @@ const (
 )
 
 func Send(l link.Link, r io.Reader) error {
-	timeoutRetries, invalidPackets := 0, 0
-	for timeoutRetries < maxTries && invalidPackets < maxInvalidPackets {
-		if err := l.Send(&proto.Packet{Flags: proto.FlagSYN}); err != nil {
-			return err
-		}
+	handshake_res := handshake.ClientHandshake(l)
 
-		p, _, err := l.Recv(timeout)
-		if err == link.ErrTimeout {
-			timeoutRetries++
-			invalidPackets = 0
-			continue
-		}
-
-		if err != nil {
-			return err
-		}
-
-		if p.Flags.Has(proto.FlagSYN) &&
-			p.Flags.Has(proto.FlagACK) &&
-			p.Ack == 1 {
-			break
-		}
-
-		invalidPackets++
+	if handshake_res.Err != nil {
+		panic(handshake_res.Err)
 	}
-
-	if timeoutRetries == maxTries || invalidPackets == maxInvalidPackets {
-		return errors.New("handshake failed")
-	}
-
-	_ = l.Send(&proto.Packet{
-		Flags: proto.FlagACK,
-		Ack:   1,
-	})
 
 	buf := make([]byte, proto.MaxPayload)
-	var seq uint32
+	seq := handshake_res.Result.LocalSeq
 
 	for {
 		n, readErr := io.ReadFull(r, buf)
@@ -136,25 +108,13 @@ func Send(l link.Link, r io.Reader) error {
 }
 
 func Receive(l link.Link, w io.Writer) error {
-	var synack = &proto.Packet{
-		Flags: proto.FlagSYN | proto.FlagACK,
-		Ack:   1,
+	handshake_res := handshake.ServerHandshake(l)
+
+	if handshake_res.Err != nil {
+		panic(handshake_res.Err)
 	}
 
-	for {
-		p, _, err := l.Recv(30 * time.Second)
-		if err != nil {
-			return err
-		}
-		if p.Flags.Has(proto.FlagSYN) {
-			if err := l.Send(synack); err != nil {
-				return err
-			}
-			break
-		}
-	}
-
-	var expected uint32
+	expected := handshake_res.Result.PeerSeq
 
 	for {
 		p, _, err := l.Recv(30 * time.Second)
@@ -163,11 +123,6 @@ func Receive(l link.Link, w io.Writer) error {
 		}
 
 		switch {
-		case p.Flags.Has(proto.FlagSYN):
-			if err := l.Send(synack); err != nil {
-				return err
-			}
-
 		case p.Flags.Has(proto.FlagDATA):
 			if p.Seq == expected {
 				if _, err := w.Write(p.Payload); err != nil {

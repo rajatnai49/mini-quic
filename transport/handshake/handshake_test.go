@@ -1,9 +1,10 @@
-package transport
+package handshake
 
 import (
-	"miniquic/link"
 	"testing"
 	"time"
+
+	"github.com/rajatnai49/mini-quic/link"
 )
 
 func TestNormalHandshake(t *testing.T) {
@@ -19,19 +20,19 @@ func TestNormalHandshake(t *testing.T) {
 	}
 	defer client_link.Close()
 
-	server_result := make(chan error, 1)
+	server_result := make(chan HandshakeResponse, 1)
 	go func() {
-		server_result <- server_handshake(server_link)
+		server_result <- ServerHandshake(server_link)
 	}()
 
-	client_result := make(chan error, 1)
+	client_result := make(chan HandshakeResponse, 1)
 	go func() {
-		client_result <- client_handshake(client_link)
+		client_result <- ClientHandshake(client_link)
 	}()
 
 	select {
-	case err := <-client_result:
-		if err != nil {
+	case res := <-client_result:
+		if res.Err != nil {
 			t.Fatalf("client handshake failed: %v", err)
 		}
 	case <-time.After(3 * time.Second):
@@ -39,8 +40,8 @@ func TestNormalHandshake(t *testing.T) {
 	}
 
 	select {
-	case err := <-server_result:
-		if err != nil {
+	case res := <-server_result:
+		if res.Err != nil {
 			t.Fatalf("sever handshake failed: %v", err)
 		}
 	case <-time.After(3 * time.Second):
@@ -62,14 +63,14 @@ func TestClientHandshakeNoResponse(t *testing.T) {
 	defer client_link.Close()
 
 	start := time.Now()
-	client_result := make(chan error, 1)
+	client_result := make(chan HandshakeResponse, 1)
 	go func() {
-		client_result <- client_handshake(client_link)
+		client_result <- ClientHandshake(client_link)
 	}()
 
 	select {
-	case err := <-client_result:
-		if err == nil {
+	case res := <-client_result:
+		if res.Err == nil {
 			t.Fatal("expected handshake to fail, but it succeeded")
 		}
 		t.Logf("handshake failed as expected with: %v", err)
